@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>Spotifeur • Música</title>
+<style>
+:root{color-scheme:dark;--bg:#101010;--panel:#1d1d1d;--muted:#aaa;--green:#1ed760;--white:#f7f7f7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:150px}
+header{padding:22px 18px 12px;display:flex;justify-content:space-between;align-items:center}h1{font-size:24px;margin:0;font-weight:800;letter-spacing:-.7px}h1 span{color:var(--green)}button,.filelabel{border:0;border-radius:999px;padding:11px 16px;font-weight:700;background:var(--green);color:#071b0e;cursor:pointer}
+main{padding:8px 16px}.sub{color:var(--muted);font-size:13px;margin:5px 0 18px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin:14px 0 22px}.secondary{background:#303030;color:white}.filelabel input{display:none}
+h2{font-size:18px;margin:24px 0 12px}.notice{background:#242424;border-radius:14px;padding:13px 14px;color:#ccc;font-size:13px;line-height:1.45}
+.track{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid #292929}.cover{width:48px;height:48px;border-radius:7px;background:linear-gradient(135deg,#314b38,#151515);display:grid;place-items:center;font-size:19px;flex:none}.meta{min-width:0;flex:1}.meta b,.meta small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta small{color:var(--muted);margin-top:4px}.play{padding:9px 12px;background:#303030;color:white}.empty{color:var(--muted);text-align:center;padding:26px 10px}
+#player{position:fixed;bottom:0;left:0;right:0;background:#202020;border-top:1px solid #333;padding:12px 16px calc(12px + env(safe-area-inset-bottom));z-index:4}
+.now{display:flex;align-items:center;gap:10px}.now .meta b{font-size:14px}.controls{display:flex;align-items:center;justify-content:center;gap:24px;margin:8px}.controls button{background:none;color:white;font-size:23px;padding:3px}.controls .mainplay{background:var(--green);color:#071b0e;border-radius:50%;width:42px;height:42px;font-size:19px}
+input[type=range]{width:100%;accent-color:var(--green)}.time{display:flex;justify-content:space-between;color:#aaa;font-size:11px}
+#search{width:100%;padding:13px 15px;border-radius:12px;border:1px solid #333;background:#242424;color:white;font-size:15px}
+footer{padding:18px 0;color:#777;font-size:11px;text-align:center}
+</style>
+</head>
+<body>
+<header><h1>spot<span>ifeur</span></h1><span style="color:#aaa;font-size:12px">iPhone edition</span></header>
+<main>
+<p class="sub">Sua música, do seu jeito.</p>
+<div class="notice">Esta é uma adaptação independente para iPhone. Ela reproduz arquivos de áudio que você selecionar e mantém a biblioteca neste navegador. Não acessa nem baixa músicas protegidas do Spotify.</div>
+<div class="actions">
+<label class="filelabel">＋ Adicionar músicas<input id="files" type="file" accept="audio/*" multiple></label>
+<button class="secondary" id="importCsv">Importar playlist CSV</button>
+<input id="csv" type="file" accept=".csv,text/csv" hidden>
+</div>
+<input id="search" placeholder="Buscar na sua biblioteca…">
+<h2>Sua biblioteca</h2>
+<div id="list"><div class="empty">Adicione arquivos de áudio para começar.</div></div>
+<footer>Spotifeur para iPhone • versão experimental</footer>
+</main>
+<section id="player">
+<div class="now"><div class="cover">♫</div><div class="meta"><b id="currentTitle">Nada tocando</b><small id="currentArtist">Adicione uma música à biblioteca</small></div></div>
+<input id="seek" type="range" min="0" max="1000" value="0">
+<div class="time"><span id="elapsed">0:00</span><span id="duration">0:00</span></div>
+<div class="controls"><button id="prev" aria-label="Anterior">⏮</button><button class="mainplay" id="toggle" aria-label="Reproduzir">▶</button><button id="next" aria-label="Próxima">⏭</button></div>
+<audio id="audio" playsinline></audio>
+</section>
+<script>
+const DB='spotifeur-ios-v1', STORE='tracks';let db,tracks=[],current=-1,urls=[];
+const $=id=>document.getElementById(id),audio=$('audio');
+function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{let d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:'id',autoIncrement:true})};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function all(){return new Promise((resolve,reject)=>{let r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function put(v){return new Promise((resolve,reject)=>{let r=db.transaction(STORE,'readwrite').objectStore(STORE).add(v);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function fmt(s){if(!isFinite(s))return'0:00';return Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')}
+function titleFrom(name){return name.replace(/\.[^.]+$/,'').replace(/[_-]/g,' ')}
+async function refresh(){tracks=await all();render()}
+function render(){let q=$('search').value.toLowerCase();let shown=tracks.filter(t=>(t.title+' '+(t.artist||'')).toLowerCase().includes(q));$('list').innerHTML='';if(!shown.length){$('list').innerHTML='<div class="empty">Nenhuma música encontrada.</div>';return}
+shown.forEach(t=>{let el=document.createElement('div');el.className='track';let c=document.createElement('div');c.className='cover';c.textContent='♫';let m=document.createElement('div');m.className='meta';let b=document.createElement('b');b.textContent=t.title;let sm=document.createElement('small');sm.textContent=t.artist||'Arquivo local';m.append(b,sm);let p=document.createElement('button');p.className='play';p.textContent='▶';p.onclick=()=>playId(t.id);el.append(c,m,p);$('list').append(el)})}
+async function playId(id){let idx=tracks.findIndex(t=>t.id===id);if(idx<0)return;current=idx;let t=tracks[idx];if(audio.src)URL.revokeObjectURL(audio.src);audio.src=URL.createObjectURL(t.blob);$('currentTitle').textContent=t.title;$('currentArtist').textContent=t.artist||'Arquivo local';audio.play().then(()=>$('toggle').textContent='Ⅱ').catch(()=>{$('toggle').textContent='▶'})}
+$('files').onchange=async e=>{for(let f of e.target.files){if(!f.type.startsWith('audio/'))continue;await put({title:titleFrom(f.name),artist:'Arquivo local',mime:f.type,blob:f,added:Date.now()})}e.target.value='';await refresh()};
+$('importCsv').onclick=()=>$('csv').click();
+$('csv').onchange=async e=>{let f=e.target.files[0];if(!f)return;let text=await f.text();let lines=text.split(/\r?\n/).filter(Boolean);let headers=lines.shift().split(',').map(x=>x.trim().toLowerCase());let ti=headers.findIndex(x=>['track name','track','title','nome da faixa','música','musica'].includes(x));let ai=headers.findIndex(x=>['artist name(s)','artist','artists','artista','artistas'].includes(x));let count=0;for(let line of lines){let cols=line.split(',').map(x=>x.replace(/^"|"$/g,'').trim());let title=cols[ti>=0?ti:0];if(title){await put({title,artist:cols[ai>=0?ai:1]||'Playlist importada',blob:null,metadataOnly:true,added:Date.now()});count++}}alert(count+' faixas importadas como lista. Para ouvir, adicione os arquivos de áudio correspondentes.');e.target.value='';await refresh()};
+$('search').oninput=render;
+$('toggle').onclick=()=>{if(!audio.src){if(tracks.length)playId(tracks[0].id);return}if(audio.paused)audio.play();else audio.pause()};
+audio.onplay=()=>$('toggle').textContent='Ⅱ';audio.onpause=()=>$('toggle').textContent='▶';
+audio.ontimeupdate=()=>{if(audio.duration){$('seek').value=audio.currentTime/audio.duration*1000;$('elapsed').textContent=fmt(audio.currentTime);$('duration').textContent=fmt(audio.duration)}};
+$('seek').oninput=()=>{if(audio.duration)audio.currentTime=$('seek').value/1000*audio.duration};
+function step(n){if(!tracks.length)return;let start=current<0?0:current;let i=(start+n+tracks.length)%tracks.length;playId(tracks[i].id)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);audio.onended=()=>step(1);
+(async()=>{if('serviceWorker'in navigator)try{await navigator.serviceWorker.register('./sw.js')}catch(e){};db=await openDB();await refresh()})();
+</script>
+</body></html>
