@@ -109,7 +109,7 @@ $('loadPlaylist').onclick=()=>{
  const raw=$('playlistUrl').value.trim();let u;
  try{u=new URL(raw)}catch(e){alert('Cole um link válido do Spotify.');return}
  if(!['open.spotify.com','www.open.spotify.com','spotify.link'].includes(u.hostname)){alert('Use um link do Spotify.');return}
- const match=u.pathname.match(/^\\/(playlist)\\/([A-Za-z0-9]+)\\/?$/);
+ const match=u.pathname.match(/^\/(playlist)\/([A-Za-z0-9]+)\/?$/);
  if(!match){alert('Esse link não parece ser de uma playlist do Spotify.');return}
  const id=match[2],frame=document.createElement('iframe');
  frame.className='spotify-frame';frame.title='Playlist do Spotify';frame.loading='lazy';
