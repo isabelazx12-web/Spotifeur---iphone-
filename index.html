@@ -36,7 +36,8 @@ footer{padding:18px 0;color:#777;font-size:11px;text-align:center}
 </div>
 <section class="sectionbox">
 <h2>Buscar músicas</h2>
-<p class="hint">Pesquise por música ou artista. Quando houver prévia disponível, você poderá ouvi-la aqui.</p>
+<p class="hint">Pesquise por música ou artista e adicione os resultados a uma playlist sua. Para ouvir offline, importe também os arquivos de áudio que você tem direito de usar.</p>
+<input id="newPlaylistName" class="field" placeholder="Nome da playlist (ex.: Minha playlist)">
 <div style="display:flex;gap:8px"><input id="catalogQuery" class="field" style="margin:0;min-width:0" placeholder="Nome da música ou artista"><button id="catalogSearch">Buscar</button></div>
 <div id="catalogResults"></div>
 </section>
@@ -92,8 +93,10 @@ async function searchCatalog(){
    const name=document.createElement('b');name.textContent=track.trackName||'Faixa';
    const artist=document.createElement('small');artist.textContent=[track.artistName,track.collectionName].filter(Boolean).join(' · ');
    meta.append(name,artist);row.append(cover,meta);
+   const add=document.createElement('button');add.className='play';add.textContent='＋';add.title='Adicionar à playlist';
+   add.onclick=async()=>{const playlist=$('newPlaylistName').value.trim()||'Minha playlist';await put({title:track.trackName||'Faixa',artist:track.artistName||'Artista desconhecido',album:track.collectionName||'',imageUrl:track.artworkUrl100||'',catalogUrl:track.trackViewUrl||'',previewUrl:track.previewUrl||'',playlist,blob:null,metadataOnly:true,added:Date.now()});await refresh();add.textContent='✓';add.disabled=true;};
    const play=document.createElement('button');play.className='play';play.textContent=track.previewUrl?'▶':'Indisponível';play.disabled=!track.previewUrl;
-   play.onclick=()=>playPreview(track);row.append(play);box.append(row);
+   play.onclick=()=>playPreview(track);row.append(add,play);box.append(row);
   });
  }catch(err){box.textContent='Não consegui buscar agora. Verifique a conexão e tente novamente.'}
 }
