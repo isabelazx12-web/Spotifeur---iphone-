@@ -214,6 +214,6 @@ audio.ontimeupdate=()=>{if(audio.duration){$('seek').value=audio.currentTime/aud
 $('seek').oninput=()=>{if(audio.duration)audio.currentTime=$('seek').value/1000*audio.duration};
 function step(n){if(!tracks.length)return;let start=current<0?0:current;let i=(start+n+tracks.length)%tracks.length;playId(tracks[i].id)}
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);audio.onended=()=>step(1);
-(async()=>{if('serviceWorker'in navigator)try{const reg=await navigator.serviceWorker.register('./sw.js?v=10',{updateViaCache:'none'});await reg.update();navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true})}catch(e){};db=await openDB();await refresh()})();
+(async()=>{if('serviceWorker'in navigator)try{const reg=await navigator.serviceWorker.register('./sw.js?v=12',{updateViaCache:'none'});await reg.update();navigator.serviceWorker.addEventListener('controllerchange',()=>location.reload(),{once:true})}catch(e){};db=await openDB();await refresh()})();
 </script>
 </body></html>
