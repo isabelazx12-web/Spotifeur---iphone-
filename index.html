@@ -32,6 +32,7 @@ footer{padding:18px 0;color:#777;font-size:11px;text-align:center}
 <div class="actions">
 <label class="filelabel">＋ Adicionar músicas<input id="files" type="file" accept="audio/*" multiple></label>
 <button class="secondary" id="importCsv">Importar playlist CSV</button>
+<button class="secondary" id="exportCsv">Exportar biblioteca CSV</button>
 <input id="csv" type="file" accept=".csv,text/csv" hidden>
 </div>
 <section class="sectionbox">
@@ -86,8 +87,46 @@ async function playId(id){let idx=tracks.findIndex(t=>t.id===id);if(idx<0)return
 function normTrack(s){return String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/\\.[^.]+$/,'').replace(/[^a-z0-9]+/g,' ').trim()}
 $('files').onchange=async e=>{for(const file of e.target.files){if(!file.type.startsWith('audio/'))continue;const base=titleFrom(file.name),key=normTrack(base);const match=tracks.find(t=>t.metadataOnly&&!t.blob&&normTrack(t.title)===key);if(match){const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);match.blob=file;match.mime=file.type;match.metadataOnly=false;match.localFileName=file.name;store.put(match)}else{await put({title:base,artist:'Arquivo local',mime:file.type,blob:file,added:Date.now()})}}e.target.value='';await refresh()};
 $('importCsv').onclick=()=>$('csv').click();
-function parseCSV(input){let rows=[],row=[],field='',quoted=false;for(let i=0;i<input.length;i++){let ch=input[i];if(quoted){if(ch==='"'&&input[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}else if(ch==='"')quoted=true;else if(ch===','){row.push(field.trim());field=''}else if(ch==='\n'){row.push(field.trim());if(row.some(v=>v!==''))rows.push(row);row=[];field=''}else if(ch!=='\r')field+=ch}row.push(field.trim());if(row.some(v=>v!==''))rows.push(row);return rows}
-$('csv').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let rows=parseCSV(await f.text());if(rows.length<2)throw new Error('O CSV não contém faixas.');let headers=rows.shift().map(x=>x.toLowerCase().replace(/^\uFEFF/,''));let find=names=>headers.findIndex(x=>names.includes(x));let pi=find(['playlist','playlist name','nome da playlist']);let ti=find(['track name','track','title','nome da faixa','música','musica','name']);let ai=find(['artist name(s)','artist','artists','artista','artistas']);let al=find(['album name','album','álbum']);let id=find(['id','track id','spotify track id']);let url=find(['url','track url','spotify track url']);let duration=find(['duration_ms','duration (ms)','duration']);if(ti<0)throw new Error('Não encontrei a coluna de nome da faixa.');let count=0;for(let cols of rows){let title=cols[ti]||'';if(!title)continue;await put({title,artist:ai>=0?(cols[ai]||'Artista desconhecido'):'Artista desconhecido',album:al>=0?cols[al]||'':'',playlist:pi>=0?(cols[pi]||'Playlist importada'):(f.name.replace(/\.csv$/i,'')||'Playlist importada'),spotifyId:id>=0?cols[id]||'':'',spotifyUrl:url>=0?cols[url]||'':'',durationMs:duration>=0?Number(cols[duration])||null:null,blob:null,metadataOnly:true,added:Date.now()});count++}alert(count+' faixas importadas. Elas aparecem agrupadas por playlist; para reproduzir, adicione os arquivos de áudio correspondentes.')}catch(err){alert('Não foi possível importar o CSV: '+err.message)}finally{e.target.value='';await refresh()}};
+function parseCSV(input){
+ const sample=input.slice(0,12000),counts={',':(sample.match(/,/g)||[]).length,';':(sample.match(/;/g)||[]).length,'\t':(sample.match(/\t/g)||[]).length};
+ const delimiter=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||',';
+ let rows=[],row=[],field='',quoted=false;
+ for(let i=0;i<input.length;i++){const ch=input[i];
+  if(quoted){if(ch==='"'&&input[i+1]==='"'){field+='"';i++}else if(ch==='"')quoted=false;else field+=ch}
+  else if(ch==='"')quoted=true;
+  else if(ch===delimiter){row.push(field.trim());field=''}
+  else if(ch==='\n'){row.push(field.trim());if(row.some(v=>v!==''))rows.push(row);row=[];field=''}
+  else if(ch!=='\r')field+=ch;
+ }
+ row.push(field.trim());if(row.some(v=>v!==''))rows.push(row);return rows;
+}
+function csvCell(value){return '"'+String(value??'').replace(/"/g,'""')+'"'}
+$('exportCsv').onclick=async()=>{
+ const data=await all();if(!data.length){alert('Sua biblioteca ainda está vazia.');return}
+ const headers=['playlist','track','artist','album','spotify_id','spotify_url','duration_ms','source'];
+ const lines=[headers.join(',')];
+ data.forEach(t=>lines.push([t.playlist||'Biblioteca',t.title||'',t.artist||'',t.album||'',t.spotifyId||'',t.spotifyUrl||'',t.durationMs||'',t.source||''].map(csvCell).join(',')));
+ const blob=new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='spotifeur-biblioteca.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+function headerKey(s){return String(s||'').replace(/^\uFEFF/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+$('csv').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{
+ let rows=parseCSV(await f.text());if(rows.length<2)throw new Error('O CSV não contém faixas.');
+ let headers=rows.shift().map(headerKey),find=names=>headers.findIndex(x=>names.some(n=>headerKey(n)===x));
+ let pi=find(['playlist','playlist name','nome da playlist']),ti=find(['track name','track','title','nome da faixa','música','musica','name']);
+ let ai=find(['artist name(s)','artist','artists','artista','artistas']),al=find(['album name','album','álbum']);
+ let id=find(['id','track id','spotify track id']),url=find(['url','track url','spotify track url']),duration=find(['duration_ms','duration (ms)','duration']);
+ if(ti<0)throw new Error('Não encontrei a coluna de nome da faixa.');
+ let count=0,skipped=0;
+ for(let cols of rows){let title=cols[ti]||'';if(!title)continue;
+  let artist=ai>=0?(cols[ai]||'Artista desconhecido'):'Artista desconhecido';
+  let playlist=pi>=0?(cols[pi]||'Playlist importada'):(f.name.replace(/\.csv$/i,'')||'Playlist importada');
+  if(tracks.some(t=>normTrack(t.title)===normTrack(title)&&normTrack(t.artist)===normTrack(artist)&&normTrack(t.playlist||'Biblioteca')===normTrack(playlist))){skipped++;continue}
+  let rawDuration=duration>=0?String(cols[duration]||'').trim():'';
+  await put({title,artist,album:al>=0?cols[al]||'':'',playlist,spotifyId:id>=0?cols[id]||'':'',spotifyUrl:url>=0?cols[url]||'':'',durationMs:rawDuration?(Number(rawDuration)||null):null,blob:null,metadataOnly:true,added:Date.now()});count++;
+ }
+ alert(count+' faixas importadas.'+(skipped?' '+skipped+' duplicadas ignoradas.':'')+' Para reproduzir, adicione os arquivos de áudio correspondentes.');
+ }catch(err){alert('Não foi possível importar o CSV: '+err.message)}finally{e.target.value='';await refresh()}};
 async function searchCatalog(){
  const q=$('catalogQuery').value.trim(),box=$('catalogResults');
  if(!q){box.innerHTML='<p class="hint">Digite o nome de uma música ou artista.</p>';return}
