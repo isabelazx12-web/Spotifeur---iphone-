@@ -156,6 +156,8 @@ async function loadArchiveAudio(item,button,saveOffline){
   const file=files[0],url='https://archive.org/download/'+encodeURIComponent(item.identifier)+'/'+file.name.split('/').map(encodeURIComponent).join('/');
   const title=item.title||item.identifier,artist=Array.isArray(item.creator)?item.creator.join(', '):(item.creator||'Artista independente');
   if(saveOffline){
+   const license=String(item.licenseurl||'');
+   if(!/creativecommons\\.org\\/(licenses|publicdomain|zero)\\//i.test(license))throw new Error('A licença deste item não confirma download e reutilização. Escolha uma faixa com licença Creative Commons ou domínio público.');
    if(Number(file.size||0)>35*1024*1024)throw new Error('Arquivo maior que 35 MB. Abra a página da fonte para opções de download.');
    const audioResponse=await fetch(url);
    if(!audioResponse.ok)throw new Error('O servidor não liberou o download direto.');
