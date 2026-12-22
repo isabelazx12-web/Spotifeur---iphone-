@@ -117,11 +117,11 @@ $('csv').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{
  let ai=find(['artist name(s)','artist','artists','artista','artistas']),al=find(['album name','album','álbum']);
  let id=find(['id','track id','spotify track id']),url=find(['url','track url','spotify track url']),duration=find(['duration_ms','duration (ms)','duration']);
  if(ti<0)throw new Error('Não encontrei a coluna de nome da faixa.');
- let count=0,skipped=0;
+ let count=0,skipped=0,seen=new Set(tracks.map(t=>[normTrack(t.title),normTrack(t.artist),normTrack(t.playlist||'Biblioteca')].join('|')));
  for(let cols of rows){let title=cols[ti]||'';if(!title)continue;
   let artist=ai>=0?(cols[ai]||'Artista desconhecido'):'Artista desconhecido';
   let playlist=pi>=0?(cols[pi]||'Playlist importada'):(f.name.replace(/\.csv$/i,'')||'Playlist importada');
-  if(tracks.some(t=>normTrack(t.title)===normTrack(title)&&normTrack(t.artist)===normTrack(artist)&&normTrack(t.playlist||'Biblioteca')===normTrack(playlist))){skipped++;continue}
+  let duplicateKey=[normTrack(title),normTrack(artist),normTrack(playlist)].join('|');if(seen.has(duplicateKey)){skipped++;continue}seen.add(duplicateKey);
   let rawDuration=duration>=0?String(cols[duration]||'').trim():'';
   await put({title,artist,album:al>=0?cols[al]||'':'',playlist,spotifyId:id>=0?cols[id]||'':'',spotifyUrl:url>=0?cols[url]||'':'',durationMs:rawDuration?(Number(rawDuration)||null):null,blob:null,metadataOnly:true,added:Date.now()});count++;
  }
