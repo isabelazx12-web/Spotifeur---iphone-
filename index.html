@@ -40,6 +40,11 @@ footer{padding:18px 0;color:#777;font-size:11px;text-align:center}
 <input id="newPlaylistName" class="field" placeholder="Nome da playlist (ex.: Minha playlist)">
 <div style="display:flex;gap:8px"><input id="catalogQuery" class="field" style="margin:0;min-width:0" placeholder="Nome da música ou artista"><button id="catalogSearch">Buscar</button></div>
 <div id="catalogResults"></div>
+<div style="height:1px;background:#333;margin:18px 0"></div>
+<h2>Catálogo de músicas completas</h2>
+<p class="hint">Busca faixas independentes e de uso aberto no Openverse. Quando a licença permitir, você pode baixar o áudio completo para ouvir offline. Confira sempre a licença e os créditos de cada faixa.</p>
+<div style="display:flex;gap:8px"><input id="openverseQuery" class="field" style="margin:0;min-width:0" placeholder="Buscar música, artista ou estilo"><button id="openverseSearch">Buscar</button></div>
+<div id="openverseResults"></div>
 </section>
 <section class="sectionbox">
 <h2>Adicionar playlist por link</h2>
@@ -108,6 +113,58 @@ function playPreview(track){
 }
 $('catalogSearch').onclick=searchCatalog;
 $('catalogQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchCatalog()});
+async function searchOpenverse(){
+ const q=$('openverseQuery').value.trim(),box=$('openverseResults');
+ if(!q){box.textContent='Digite o nome de uma música, artista ou estilo.';return}
+ box.textContent='Procurando músicas completas…';
+ try{
+  const endpoint='https://api.openverse.org/v1/audio/?q='+encodeURIComponent(q)+'&category=music&license_type=commercial&page_size=20';
+  const response=await fetch(endpoint);
+  if(!response.ok)throw new Error('Busca indisponível');
+  const data=await response.json();box.innerHTML='';
+  const results=(data.results||[]).filter(t=>t.url&&t.license_url);
+  if(!results.length){box.textContent='Não encontrei faixas abertas para essa busca. Tente outro termo.';return}
+  results.forEach(track=>{
+   const row=document.createElement('div');row.className='track';row.style.alignItems='flex-start';
+   const cover=document.createElement('div');cover.className='cover';cover.textContent='♫';
+   const meta=document.createElement('div');meta.className='meta';
+   const name=document.createElement('b');name.textContent=track.title||'Faixa sem título';
+   const artist=document.createElement('small');artist.textContent='Por '+(track.creator||'artista não informado');
+   const license=document.createElement('small');license.textContent='Licença: '+(track.license||'verificar')+(track.license_version?' '+track.license_version:'')+' · '+(track.duration?fmt(track.duration/1000):'duração não informada');
+   const attribution=document.createElement('small');attribution.textContent=track.attribution||'Confira os créditos na página original.';
+   meta.append(name,artist,license,attribution);
+   const actions=document.createElement('div');actions.style.display='flex';actions.style.flexDirection='column';actions.style.gap='6px';
+   const listen=document.createElement('button');listen.className='play';listen.textContent='▶ Ouvir';
+   listen.onclick=()=>playOpenverse(track);
+   const save=document.createElement('button');save.className='play';save.textContent='↓ Offline';
+   save.onclick=async()=>{
+    save.disabled=true;save.textContent='Baixando…';
+    try{
+     const file=await fetch(track.url);
+     if(!file.ok)throw new Error('O servidor não liberou o arquivo diretamente.');
+     const blob=await file.blob();
+     if(!blob.size)throw new Error('O arquivo veio vazio.');
+     const playlist=$('newPlaylistName').value.trim()||'Músicas offline';
+     await put({title:track.title||'Faixa',artist:track.creator||'Artista independente',album:'',playlist,blob,mime:blob.type||'audio/mpeg',source:'Openverse',sourceUrl:track.foreign_landing_url||'',license:track.license,licenseUrl:track.license_url,attribution:track.attribution||'',metadataOnly:false,added:Date.now()});
+     await refresh();save.textContent='✓ Salva offline';
+    }catch(err){
+     save.disabled=false;save.textContent='Tentar baixar';
+     alert('Não consegui guardar este áudio diretamente no iPhone. Você pode abrir a página original e verificar se há download disponível. Detalhe: '+err.message);
+    }
+   };
+   const source=document.createElement('a');source.href=track.foreign_landing_url||track.url;source.target='_blank';source.rel='noopener';source.textContent='Fonte e licença';source.style.cssText='color:#1ed760;font-size:11px;text-align:center';
+   actions.append(listen,save,source);row.append(cover,meta,actions);box.append(row);
+  });
+ }catch(err){box.textContent='Não consegui consultar o catálogo agora. Verifique a conexão e tente novamente.'}
+}
+function playOpenverse(track){
+ if(audio.src)URL.revokeObjectURL(audio.src);
+ audio.src=track.url;$('currentTitle').textContent=track.title||'Música independente';
+ $('currentArtist').textContent=(track.creator||'Artista independente')+' · áudio completo';current=-1;
+ audio.play().then(()=>$('toggle').textContent='Ⅱ').catch(()=>$('toggle').textContent='▶');
+}
+$('openverseSearch').onclick=searchOpenverse;
+$('openverseQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchOpenverse()});
 $('loadPlaylist').onclick=()=>{
  const raw=$('playlistUrl').value.trim();let u;
  try{u=new URL(raw)}catch(e){alert('Cole um link válido do Spotify.');return}
