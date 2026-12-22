@@ -41,14 +41,10 @@ footer{padding:18px 0;color:#777;font-size:11px;text-align:center}
 <div style="display:flex;gap:8px"><input id="catalogQuery" class="field" style="margin:0;min-width:0" placeholder="Nome da música ou artista"><button id="catalogSearch">Buscar</button></div>
 <div id="catalogResults"></div>
 <div style="height:1px;background:#333;margin:18px 0"></div>
-<h2>Buscar no YouTube Music</h2>
-<p class="hint">Pesquise músicas e artistas no catálogo do YouTube e toque pelo player oficial. Para ativar a busca, informe sua chave da API do YouTube Data v3. A chave fica salva somente neste navegador, não no repositório.</p>
-<input id="youtubeApiKey" class="field" type="password" autocomplete="off" placeholder="Cole aqui sua chave da API do YouTube">
-<div class="hint">Ainda não tem chave? <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" style="color:#1ed760">Criar chave no Google Cloud</a>. Ative a YouTube Data API v3 e restrinja a chave ao site spotifeur e à API YouTube Data v3.</div>
-<div style="display:flex;gap:8px"><input id="youtubeQuery" class="field" style="margin:0;min-width:0" placeholder="Ex.: Ana Castela, Imagine Dragons..."><button id="youtubeSearch">Buscar</button></div>
+<h2>Buscar no YouTube</h2>
+<p class="hint">Sem chave, sem cadastro e sem configuração. A busca abre os resultados no YouTube em outra aba. Para ouvir prévias diretamente aqui, use a busca de músicas acima.</p>
+<div style="display:flex;gap:8px"><input id="youtubeQuery" class="field" style="margin:0;min-width:0" placeholder="Nome da música ou artista"><button id="youtubeSearch">Buscar</button></div>
 <div id="youtubeResults"></div>
-<div id="youtubePlayer"></div>
-<div class="hint">A reprodução acontece no player oficial do YouTube. Alguns vídeos podem não permitir reprodução incorporada. Não é possível baixar o áudio por esta integração.</div>
 <div style="height:1px;background:#333;margin:18px 0"></div>
 <h2>Buscar músicas completas</h2>
 <p class="hint">Pesquise no Internet Archive. São gravações disponibilizadas pelos próprios arquivos; confira a licença e os créditos antes de baixar.</p>
@@ -122,34 +118,15 @@ function playPreview(track){
 }
 $('catalogSearch').onclick=searchCatalog;
 $('catalogQuery').addEventListener('keydown',e=>{if(e.key==='Enter')searchCatalog()});
-const ytKeyInput=$('youtubeApiKey'),ytQuery=$('youtubeQuery'),ytResults=$('youtubeResults'),ytPlayer=$('youtubePlayer');
-ytKeyInput.value=localStorage.getItem('spotifeur-youtube-api-key')||'';
-ytKeyInput.addEventListener('change',()=>{const key=ytKeyInput.value.trim();if(key)localStorage.setItem('spotifeur-youtube-api-key',key);else localStorage.removeItem('spotifeur-youtube-api-key')});
-function playYouTubeVideo(videoId,title){
- const frame=document.createElement('iframe');frame.className='spotify-frame';frame.style.height='225px';frame.title=title||'Player do YouTube';frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;frame.referrerPolicy='strict-origin-when-cross-origin';frame.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(videoId)+'?playsinline=1&rel=0';
- ytPlayer.innerHTML='';ytPlayer.append(frame);$('currentTitle').textContent=title||'YouTube';$('currentArtist').textContent='Reproduzindo pelo YouTube';current=-1;
-}
-async function searchYouTube(){
- const q=ytQuery.value.trim(),key=ytKeyInput.value.trim();
+const ytQuery=$('youtubeQuery'),ytResults=$('youtubeResults');
+function searchYouTube(){
+ const q=ytQuery.value.trim();
  if(!q){ytResults.textContent='Digite o nome de uma música ou artista.';return}
- if(!key){ytResults.innerHTML='Informe sua chave da API do YouTube acima para ativar a pesquisa.';ytKeyInput.focus();return}
- localStorage.setItem('spotifeur-youtube-api-key',key);ytResults.textContent='Buscando no YouTube…';
- try{
-  const params=new URLSearchParams({part:'snippet',q:q,type:'video',maxResults:'12',videoEmbeddable:'true',regionCode:'BR',relevanceLanguage:'pt',key});
-  const response=await fetch('https://www.googleapis.com/youtube/v3/search?'+params.toString());
-  const data=await response.json();
-  if(!response.ok){const reason=data.error?.errors?.[0]?.reason||'';if(response.status===403)throw new Error(reason==='quotaExceeded'?'A cota diária de pesquisa da API foi atingida. Tente novamente amanhã.':'A API recusou a chave. Confira se a YouTube Data API v3 está ativada e se as restrições da chave estão corretas.');throw new Error(data.error?.message||'Falha na pesquisa.')}
-  ytResults.innerHTML='';
-  if(!data.items?.length){ytResults.textContent='Nenhum vídeo encontrado. Tente outro termo.';return}
-  data.items.forEach(item=>{
-   const id=item.id?.videoId;if(!id)return;
-   const sn=item.snippet||{},row=document.createElement('div');row.className='track';
-   const cover=document.createElement('img');cover.className='result-cover';cover.src=sn.thumbnails?.medium?.url||sn.thumbnails?.default?.url||'';cover.alt='';
-   const meta=document.createElement('div');meta.className='meta';const name=document.createElement('b');name.textContent=sn.title||'Vídeo';const artist=document.createElement('small');artist.textContent=sn.channelTitle||'YouTube';meta.append(name,artist);
-   const play=document.createElement('button');play.className='play';play.textContent='▶';play.title='Reproduzir no YouTube';play.onclick=()=>playYouTubeVideo(id,sn.title);
-   row.append(cover,meta,play);ytResults.append(row);
-  });
- }catch(err){ytResults.textContent='Não consegui pesquisar: '+err.message}
+ const link=document.createElement('a');
+ link.href='https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+ link.target='_blank';link.rel='noopener';link.textContent='Abrir resultados no YouTube: '+q;
+ link.style.cssText='display:inline-block;color:#1ed760;padding:12px 0;font-weight:700';
+ ytResults.innerHTML='';ytResults.append(link);
 }
 $('youtubeSearch').onclick=searchYouTube;
 ytQuery.addEventListener('keydown',e=>{if(e.key==='Enter')searchYouTube()});
